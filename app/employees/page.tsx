@@ -13,6 +13,9 @@ type Employee = {
   supervisor:
     | {
         full_name: string;
+      }
+    | {
+        full_name: string;
       }[]
     | null;
 };

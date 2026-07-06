@@ -83,6 +83,29 @@ const defaultDraft: GeneratedDraft = {
 const PRIMARY_HR_EMAIL =
   process.env.NEXT_PUBLIC_PRIMARY_HR_EMAIL || "thampton@smail.anc.edu";
 
+function normalizeText(value?: string | null) {
+  return String(value || "").toLowerCase().trim();
+}
+
+function isAvp(person: ChainPerson) {
+  const roleLevel = normalizeText(person.role_level);
+  const title = normalizeText(person.title);
+
+  return (
+    roleLevel === "avp" ||
+    title.includes("associate vp") ||
+    title.includes("assoc vp") ||
+    title.includes("associate vice president")
+  );
+}
+
+function isVp(person: ChainPerson) {
+  const roleLevel = normalizeText(person.role_level);
+  const title = normalizeText(person.title);
+
+  return roleLevel === "vp" || title.includes("vice president");
+}
+
 export default function NewCounselingPage() {
   const router = useRouter();
   const supabase = createClient();
@@ -129,32 +152,6 @@ export default function NewCounselingPage() {
       null
     );
   }, [employeeOptions, selectedEmployeeId]);
-
-    function normalizeText(value?: string | null) {
-    return String(value || "").toLowerCase().trim();
-  }
-
-  function isAvp(person: ChainPerson) {
-    const roleLevel = normalizeText(person.role_level);
-    const title = normalizeText(person.title);
-
-    return (
-      roleLevel === "avp" ||
-      title.includes("associate vp") ||
-      title.includes("assoc vp") ||
-      title.includes("associate vice president")
-    );
-  }
-
-  function isVp(person: ChainPerson) {
-    const roleLevel = normalizeText(person.role_level);
-    const title = normalizeText(person.title);
-
-    return (
-      roleLevel === "vp" ||
-      title.includes("vice president")
-    );
-  }
 
   const immediateSupervisor = useMemo(() => {
     return selectedEmployee?.supervisor_chain?.[0] || null;

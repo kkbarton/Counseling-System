@@ -41,7 +41,7 @@ export default async function CounselingPage() {
     redirect("/unauthorized");
   }
 
-  let employeesQuery = supabase
+  const employeesQuery = supabase
     .from("anc_employees")
     .select(`
       id,

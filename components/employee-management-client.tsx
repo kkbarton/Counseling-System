@@ -14,6 +14,9 @@ type Employee = {
   supervisor:
     | {
         full_name: string;
+      }
+    | {
+        full_name: string;
       }[]
     | null;
 };
@@ -36,7 +39,7 @@ export default function EmployeeManagementClient({
 }: Props) {
   const supabase = createClient();
 
-  const [employees, setEmployees] = useState(initialEmployees);
+  const [employees] = useState(initialEmployees);
   const [search, setSearch] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
@@ -64,6 +67,50 @@ export default function EmployeeManagementClient({
       );
     });
   }, [employees, search]);
+
+  const descendantIds = useMemo(() => {
+    if (!editingEmployee) return new Set<string>();
+
+    const reportsBySupervisor = new Map<string, string[]>();
+
+    employees.forEach((employee) => {
+      if (!employee.supervisor_id) return;
+
+      const existing = reportsBySupervisor.get(employee.supervisor_id) || [];
+      reportsBySupervisor.set(employee.supervisor_id, [...existing, employee.id]);
+    });
+
+    const descendants = new Set<string>();
+    const stack = [...(reportsBySupervisor.get(editingEmployee.id) || [])];
+
+    while (stack.length) {
+      const employeeId = stack.pop();
+
+      if (!employeeId || descendants.has(employeeId)) continue;
+
+      descendants.add(employeeId);
+      stack.push(...(reportsBySupervisor.get(employeeId) || []));
+    }
+
+    return descendants;
+  }, [editingEmployee, employees]);
+
+  const supervisorOptions = useMemo(() => {
+    return employees.filter((employee) => {
+      if (employee.id === editingEmployee?.id) return false;
+      if (descendantIds.has(employee.id)) return false;
+
+      return employee.is_active;
+    });
+  }, [descendantIds, editingEmployee, employees]);
+
+  function getSupervisorName(employee: Employee) {
+    if (Array.isArray(employee.supervisor)) {
+      return employee.supervisor[0]?.full_name || "-";
+    }
+
+    return employee.supervisor?.full_name || "-";
+  }
 
   function openAddDrawer() {
     setEditingEmployee(null);
@@ -97,6 +144,20 @@ export default function EmployeeManagementClient({
   }
 
   async function saveEmployee() {
+    if (editingEmployee && form.supervisor_id) {
+      if (form.supervisor_id === editingEmployee.id) {
+        alert("An employee cannot be their own supervisor.");
+        return;
+      }
+
+      if (descendantIds.has(form.supervisor_id)) {
+        alert(
+          "This supervisor assignment would create a circular reporting line."
+        );
+        return;
+      }
+    }
+
     setSaving(true);
 
     const payload = {
@@ -200,7 +261,7 @@ export default function EmployeeManagementClient({
                     </td>
 
                     <td className="px-4 py-3">
-                      {employee.supervisor?.[0]?.full_name || "-"}
+                      {getSupervisorName(employee)}
                     </td>
 
                     <td className="px-4 py-3">
@@ -323,13 +384,11 @@ export default function EmployeeManagementClient({
                   className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                 >
                   <option value="">No supervisor</option>
-                  {employees
-                    .filter((employee) => employee.id !== editingEmployee?.id)
-                    .map((employee) => (
-                      <option key={employee.id} value={employee.id}>
-                        {employee.full_name}
-                      </option>
-                    ))}
+                  {supervisorOptions.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.full_name}
+                    </option>
+                  ))}
                 </select>
               </div>
 
