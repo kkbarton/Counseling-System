@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import SignatureCanvas from "react-signature-canvas";
 import {
@@ -60,6 +60,7 @@ type Props = {
 type SignatureType = "employee" | "supervisor" | "witness";
 
 const LOGO_PATH = "/IMG_1342.jpeg";
+const SIGNATURE_PAD_HEIGHT = 280;
 
 function normalizeRole(value?: string | null) {
   return String(value || "").trim().toLowerCase();
@@ -86,6 +87,7 @@ export default function CounselingDeliveryClient({ draftId, draftData }: Props) 
   const employeeSignatureRef = useRef<SignatureCanvas | null>(null);
   const supervisorSignatureRef = useRef<SignatureCanvas | null>(null);
   const witnessSignatureRef = useRef<SignatureCanvas | null>(null);
+  const signaturePadContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [employeeSignature, setEmployeeSignature] = useState("");
   const [supervisorSignature, setSupervisorSignature] = useState("");
@@ -94,6 +96,7 @@ export default function CounselingDeliveryClient({ draftId, draftData }: Props) 
     null
   );
   const [finalizing, setFinalizing] = useState(false);
+  const [signaturePadWidth, setSignaturePadWidth] = useState(720);
 
   const incidentDetailsForDocument =
     draftData.draft.rewrittenIncidentDetails?.trim() ||
@@ -135,6 +138,25 @@ export default function CounselingDeliveryClient({ draftId, draftData }: Props) 
       return normalizedEmail === directPresidentEmail;
     });
   }, [draftData]);
+
+  useEffect(() => {
+    if (!activeSignature || !signaturePadContainerRef.current) return;
+
+    const container = signaturePadContainerRef.current;
+
+    function updateSignaturePadWidth() {
+      setSignaturePadWidth(Math.max(320, Math.floor(container.clientWidth)));
+    }
+
+    updateSignaturePadWidth();
+
+    const observer = new ResizeObserver(updateSignaturePadWidth);
+    observer.observe(container);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [activeSignature]);
 
   function openSignature(type: SignatureType) {
     setActiveSignature(type);
@@ -317,12 +339,20 @@ export default function CounselingDeliveryClient({ draftId, draftData }: Props) 
     }) {
       if (signature) {
         const png = await pdf.embedPng(signature);
+        const maxSignatureWidth = Math.min(width - 26, 160);
+        const maxSignatureHeight = 42;
+        const scale = Math.min(
+          maxSignatureWidth / png.width,
+          maxSignatureHeight / png.height
+        );
+        const signatureWidth = png.width * scale;
+        const signatureHeight = png.height * scale;
 
         page.drawImage(png, {
           x: x + 8,
-          y: y + 10,
-          width: Math.min(width - 26, 145),
-          height: 36,
+          y: y + 8,
+          width: signatureWidth,
+          height: signatureHeight,
         });
       }
 
@@ -729,7 +759,10 @@ ensureSpace(draftData.witnessPresent ? 245 : 170);
             </div>
 
             <div className="p-4">
-              <div className="overflow-hidden rounded-2xl border-2 border-dashed border-[#0f2e6d] bg-white">
+              <div
+                ref={signaturePadContainerRef}
+                className="overflow-hidden rounded-2xl border-2 border-dashed border-[#0f2e6d] bg-white"
+              >
                 <SignatureCanvas
                   ref={
                     activeSignature === "employee"
@@ -740,6 +773,8 @@ ensureSpace(draftData.witnessPresent ? 245 : 170);
                   }
                   penColor="black"
                   canvasProps={{
+                    width: signaturePadWidth,
+                    height: SIGNATURE_PAD_HEIGHT,
                     className: "h-[280px] w-full touch-none bg-white",
                   }}
                 />
