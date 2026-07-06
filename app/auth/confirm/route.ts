@@ -14,9 +14,21 @@ const EMAIL_OTP_TYPES = new Set<string>([
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
+  const code = searchParams.get("code");
   const token_hash = searchParams.get("token_hash");
   const type = searchParams.get("type");
-  const next = searchParams.get("next") || "/";
+  const fallbackNext = type === "recovery" ? "/reset-password" : "/";
+  const next = searchParams.get("next") || fallbackNext;
+  const redirectTo = next.startsWith("/") ? next : "/";
+
+  if (code) {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+
+    if (!error) {
+      return NextResponse.redirect(new URL(redirectTo, request.url));
+    }
+  }
 
   if (token_hash && type && EMAIL_OTP_TYPES.has(type)) {
     const supabase = await createClient();
@@ -27,8 +39,6 @@ export async function GET(request: Request) {
     });
 
     if (!error) {
-      const redirectTo = next.startsWith("/") ? next : "/";
-
       return NextResponse.redirect(new URL(redirectTo, request.url));
     }
   }

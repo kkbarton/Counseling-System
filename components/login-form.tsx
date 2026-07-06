@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/client";
 
 type Mode = "login" | "signup" | "forgot";
 
+const DEFAULT_PUBLIC_APP_ORIGIN = "https://counseling-system-inky.vercel.app";
+
 function getPublicAppOrigin() {
   const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL?.trim();
 
@@ -12,7 +14,7 @@ function getPublicAppOrigin() {
     return configuredOrigin.replace(/\/$/, "");
   }
 
-  return window.location.origin;
+  return DEFAULT_PUBLIC_APP_ORIGIN;
 }
 
 export default function LoginForm() {
