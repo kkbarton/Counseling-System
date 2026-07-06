@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const token_hash = searchParams.get("token_hash");
   const type = searchParams.get("type");
-  const fallbackNext = type === "recovery" ? "/reset-password" : "/";
+  const fallbackNext = code || type === "recovery" ? "/reset-password" : "/";
   const next = searchParams.get("next") || fallbackNext;
   const redirectTo = next.startsWith("/") ? next : "/";
 
