@@ -16,6 +16,9 @@ export default function ResetPasswordForm() {
     async function prepareRecoverySession() {
       const url = new URL(window.location.href);
       const code = url.searchParams.get("code");
+      const hashParams = new URLSearchParams(url.hash.replace(/^#/, ""));
+      const accessToken = hashParams.get("access_token");
+      const refreshToken = hashParams.get("refresh_token");
 
       if (code) {
         const { error } = await supabase.auth.exchangeCodeForSession(code);
@@ -28,6 +31,25 @@ export default function ResetPasswordForm() {
 
         url.searchParams.delete("code");
         window.history.replaceState({}, "", url.toString());
+      }
+
+      if (accessToken && refreshToken) {
+        const { error } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+
+        if (error) {
+          setMessage("This password reset link is invalid or has expired.");
+          setReady(false);
+          return;
+        }
+
+        window.history.replaceState(
+          {},
+          "",
+          `${url.pathname}${url.search}`
+        );
       }
 
       const {
