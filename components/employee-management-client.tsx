@@ -38,6 +38,7 @@ export default function EmployeeManagementClient({
 }: Props) {
   const [employees, setEmployees] = useState(initialEmployees);
   const [search, setSearch] = useState("");
+  const [showInactiveEmployees, setShowInactiveEmployees] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [saving, setSaving] = useState(false);
@@ -53,17 +54,20 @@ export default function EmployeeManagementClient({
 
   const filteredEmployees = useMemo(() => {
     const value = search.toLowerCase();
+    const visibleEmployees = showInactiveEmployees
+      ? employees
+      : employees.filter((employee) => employee.is_active);
 
-    if (!value) return employees;
+    if (!value) return visibleEmployees;
 
-    return employees.filter((employee) => {
+    return visibleEmployees.filter((employee) => {
       return (
         employee.full_name.toLowerCase().includes(value) ||
         employee.email.toLowerCase().includes(value) ||
         (employee.title || "").toLowerCase().includes(value)
       );
     });
-  }, [employees, search]);
+  }, [employees, search, showInactiveEmployees]);
 
   const descendantIds = useMemo(() => {
     if (!editingEmployee) return new Set<string>();
@@ -242,7 +246,18 @@ export default function EmployeeManagementClient({
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={showInactiveEmployees}
+                  onChange={(event) =>
+                    setShowInactiveEmployees(event.target.checked)
+                  }
+                />
+                Show inactive employees
+              </label>
+
               <input
                 type="text"
                 placeholder="Search employees..."
