@@ -12,9 +12,14 @@ type Employee = {
 type Draft = {
   id: string;
   created_at: string;
-  employee: {
-    full_name: string;
-  }[] | null;
+  employee:
+    | {
+        full_name: string;
+      }
+    | {
+        full_name: string;
+      }[]
+    | null;
 };
 
 type Props = {
@@ -26,6 +31,14 @@ export default function CounselingDashboardClient({
   employees,
   drafts,
 }: Props) {
+  function getDraftEmployeeName(draft: Draft) {
+    if (Array.isArray(draft.employee)) {
+      return draft.employee[0]?.full_name || "-";
+    }
+
+    return draft.employee?.full_name || "-";
+  }
+
   return (
     <main className="min-h-screen bg-slate-100 p-8">
       <div className="mx-auto max-w-7xl space-y-6">
@@ -115,7 +128,7 @@ export default function CounselingDashboardClient({
                         className="border-b last:border-b-0 hover:bg-slate-50"
                       >
                         <td className="px-4 py-3 font-medium">
-                          {draft.employee?.[0]?.full_name || "-"}
+                          {getDraftEmployeeName(draft)}
                         </td>
 
                         <td className="px-4 py-3">

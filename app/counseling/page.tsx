@@ -16,6 +16,9 @@ type Draft = {
   employee:
     | {
         full_name: string;
+      }
+    | {
+        full_name: string;
       }[]
     | null;
 };
@@ -53,23 +56,12 @@ export default async function CounselingPage() {
     .maybeSingle();
 
   if (currentEmployeeError || !currentEmployee) {
-  return (
-    <div style={{ padding: "20px" }}>
-      <h1>Employee Lookup Failed</h1>
-      <p>Login Email: {user.email}</p>
-      <pre>
-        {JSON.stringify(
-          {
-            currentEmployee,
-            currentEmployeeError,
-          },
-          null,
-          2
-        )}
-      </pre>
-    </div>
-  );
-}
+    console.error("Could not match user to an active employee record", {
+      email: user.email,
+      error: currentEmployeeError,
+    });
+    redirect("/unauthorized");
+  }
 
   const roleLevel = (currentEmployee.role_level || "").toLowerCase();
   const isHrOrPresident = roleLevel === "hr_admin" || roleLevel === "president";
@@ -122,12 +114,6 @@ export default async function CounselingPage() {
   }
 
   const drafts = (draftsData || []) as Draft[];
-
-console.log("COUNSELING PAGE LOADED");
-console.log("USER:", user?.email);
-console.log("CAN ACCESS:", canAccess);
-console.log("CURRENT EMPLOYEE:", currentEmployee);
-console.log("EMPLOYEE COUNT:", employees.length);
 
   return <CounselingDashboardClient employees={employees} drafts={drafts} />;
 }

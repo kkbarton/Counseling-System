@@ -5,6 +5,16 @@ import { createClient } from "@/lib/supabase/client";
 
 type Mode = "login" | "signup" | "forgot";
 
+function getPublicAppOrigin() {
+  const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+
+  if (configuredOrigin) {
+    return configuredOrigin.replace(/\/$/, "");
+  }
+
+  return window.location.origin;
+}
+
 export default function LoginForm() {
   const supabase = createClient();
 
@@ -26,7 +36,7 @@ export default function LoginForm() {
       const { error } = await supabase.auth.resetPasswordForEmail(
         normalizedEmail,
         {
-          redirectTo: `${window.location.origin}/auth/confirm?next=/reset-password`,
+          redirectTo: `${getPublicAppOrigin()}/reset-password`,
         }
       );
 
@@ -47,7 +57,7 @@ export default function LoginForm() {
         email: normalizedEmail,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/login`,
+          emailRedirectTo: `${getPublicAppOrigin()}/login`,
         },
       });
 

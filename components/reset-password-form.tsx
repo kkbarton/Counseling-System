@@ -1,15 +1,50 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 export default function ResetPasswordForm() {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [message, setMessage] = useState("");
+  const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    async function prepareRecoverySession() {
+      const url = new URL(window.location.href);
+      const code = url.searchParams.get("code");
+
+      if (code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+
+        if (error) {
+          setMessage("This password reset link is invalid or has expired.");
+          setReady(false);
+          return;
+        }
+
+        url.searchParams.delete("code");
+        window.history.replaceState({}, "", url.toString());
+      }
+
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session) {
+        setMessage("Open the password reset link from your work email again.");
+        setReady(false);
+        return;
+      }
+
+      setReady(true);
+    }
+
+    prepareRecoverySession();
+  }, [supabase]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -86,7 +121,7 @@ export default function ResetPasswordForm() {
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || !ready}
           className="mt-6 w-full rounded-lg bg-blue-700 px-4 py-2 font-medium text-white disabled:opacity-60"
         >
           {loading ? "Saving..." : "Update Password"}

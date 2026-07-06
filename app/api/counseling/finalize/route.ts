@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Resend } from "resend";
+import nodemailer from "nodemailer";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -11,6 +11,15 @@ type FinalizePayload = {
   recipients: string[];
   employeeName: string;
 };
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
 
 export async function POST(request: Request) {
   try {
@@ -71,26 +80,45 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!process.env.RESEND_API_KEY) {
+    if (
+      !process.env.SMTP_HOST ||
+      !process.env.SMTP_USER ||
+      !process.env.SMTP_PASS
+    ) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Missing RESEND_API_KEY environment variable.",
+          error: "Missing SMTP email configuration.",
         },
         { status: 500 }
       );
     }
 
-    const resend = new Resend(process.env.RESEND_API_KEY);
+    const smtpPort = Number(process.env.SMTP_PORT || 465);
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: smtpPort,
+      secure: smtpPort === 465,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+      connectionTimeout: 30000,
+      greetingTimeout: 30000,
+      socketTimeout: 30000,
+    });
 
-    const emailResult = await resend.emails.send({
+    const employeeName = escapeHtml(body.employeeName || "the employee");
+
+    const emailResult = await transporter.sendMail({
       from:
         process.env.COUNSELING_FROM_EMAIL ||
-        "ANC Counseling <onboarding@resend.dev>",
+        process.env.SMTP_FROM ||
+        process.env.SMTP_USER,
       to: body.recipients,
       subject: `Employee Counseling Documentation - ${body.employeeName}`,
       html: `
-        <p>Please see the attached employee counseling documentation for ${body.employeeName}.</p>
+        <p>Please see the attached employee counseling documentation for ${employeeName}.</p>
         <p>This counseling has been finalized and delivered through the ANC Counseling System.</p>
       `,
       attachments: [
@@ -98,14 +126,10 @@ export async function POST(request: Request) {
           filename:
             body.fileName ||
             `${body.employeeName}-Counseling.pdf`,
-          content: body.pdfBase64,
+          content: Buffer.from(body.pdfBase64, "base64"),
         },
       ],
     });
-
-    if (emailResult.error) {
-      throw new Error(emailResult.error.message);
-    }
 
     const { error: deleteError } = await supabase
       .from("counseling_drafts")
@@ -125,7 +149,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      emailId: emailResult.data?.id,
+      emailId: emailResult.messageId,
     });
   } catch (error) {
     console.error("Finalize counseling error:", error);
