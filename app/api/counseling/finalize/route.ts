@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import nodemailer from "nodemailer";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -12,6 +11,14 @@ type FinalizePayload = {
   employeeName: string;
 };
 
+type DraftData = {
+  immediateSupervisorEmail?: string;
+  supervisorChain?: {
+    email?: string;
+    role_level?: string;
+  }[];
+};
+
 function escapeHtml(value: string) {
   return value
     .replaceAll("&", "&amp;")
@@ -19,6 +26,39 @@ function escapeHtml(value: string) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
+}
+
+function normalizeEmail(value?: string | null) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function normalizeRole(value?: string | null) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function filterPresidentRecipients(recipients: string[], draftData: DraftData) {
+  const supervisorChain = draftData.supervisorChain || [];
+  const immediateSupervisor = supervisorChain[0] || null;
+  const directPresidentEmail =
+    normalizeRole(immediateSupervisor?.role_level) === "president"
+      ? normalizeEmail(immediateSupervisor?.email)
+      : "";
+
+  const presidentEmails = new Set(
+    supervisorChain
+      .filter((person) => normalizeRole(person.role_level) === "president")
+      .map((person) => normalizeEmail(person.email))
+      .filter(Boolean)
+  );
+
+  return recipients.filter((recipient) => {
+    const email = normalizeEmail(recipient);
+
+    if (!email) return false;
+    if (!presidentEmails.has(email)) return true;
+
+    return email === directPresidentEmail;
+  });
 }
 
 export async function POST(request: Request) {
@@ -47,7 +87,7 @@ export async function POST(request: Request) {
 
     const { data: draft, error: draftError } = await supabase
       .from("counseling_drafts")
-      .select("id, employee_id")
+      .select("id, employee_id, draft_data")
       .eq("id", body.draftId)
       .single();
 
@@ -80,56 +120,72 @@ export async function POST(request: Request) {
       );
     }
 
-    if (
-      !process.env.SMTP_HOST ||
-      !process.env.SMTP_USER ||
-      !process.env.SMTP_PASS
-    ) {
+    if (!process.env.RESEND_API_KEY) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Missing SMTP email configuration.",
+          error: "Missing RESEND_API_KEY environment variable.",
         },
         { status: 500 }
       );
     }
 
-    const smtpPort = Number(process.env.SMTP_PORT || 465);
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: smtpPort,
-      secure: smtpPort === 465,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-      connectionTimeout: 30000,
-      greetingTimeout: 30000,
-      socketTimeout: 30000,
-    });
+    const draftData = (draft.draft_data || {}) as DraftData;
+    const recipients = Array.from(
+      new Set(filterPresidentRecipients(body.recipients, draftData))
+    );
+
+    if (!recipients.length) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "No valid email recipients were found.",
+        },
+        { status: 400 }
+      );
+    }
 
     const employeeName = escapeHtml(body.employeeName || "the employee");
+    const fromEmail =
+      process.env.COUNSELING_FROM_EMAIL ||
+      process.env.COUNSELING_FORM_EMAIL ||
+      process.env.counseling_form_email ||
+      "ANC Counseling <onboarding@resend.dev>";
 
-    const emailResult = await transporter.sendMail({
-      from:
-        process.env.COUNSELING_FROM_EMAIL ||
-        process.env.SMTP_FROM ||
-        process.env.SMTP_USER,
-      to: body.recipients,
-      subject: `Employee Counseling Documentation - ${body.employeeName}`,
-      html: `
-        <p>Please see the attached employee counseling documentation for ${employeeName}.</p>
-        <p>This counseling has been finalized and delivered through the ANC Counseling System.</p>
-      `,
-      attachments: [
-        {
-          filename:
-            body.fileName ||
-            `${body.employeeName}-Counseling.pdf`,
-          content: Buffer.from(body.pdfBase64, "base64"),
-        },
-      ],
+    const emailResponse = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: recipients,
+        subject: `Employee Counseling Documentation - ${body.employeeName}`,
+        html: `
+          <p>Please see the attached employee counseling documentation for ${employeeName}.</p>
+          <p>This counseling has been finalized and delivered through the ANC Counseling System.</p>
+        `,
+        attachments: [
+          {
+            filename:
+              body.fileName ||
+              `${body.employeeName}-Counseling.pdf`,
+            content: body.pdfBase64,
+          },
+        ],
+      }),
     });
+
+    const emailResult = await emailResponse.json();
+
+    if (!emailResponse.ok) {
+      throw new Error(
+        emailResult?.message ||
+          emailResult?.error ||
+          "Resend could not deliver the counseling email."
+      );
+    }
 
     const { error: deleteError } = await supabase
       .from("counseling_drafts")
@@ -149,7 +205,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      emailId: emailResult.messageId,
+      emailId: emailResult.id,
     });
   } catch (error) {
     console.error("Finalize counseling error:", error);

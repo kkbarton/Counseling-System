@@ -61,6 +61,25 @@ type SignatureType = "employee" | "supervisor" | "witness";
 
 const LOGO_PATH = "/IMG_1342.jpeg";
 
+function normalizeRole(value?: string | null) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function normalizeEmail(value?: string | null) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function shouldIncludeChainRecipient(
+  person: DraftData["supervisorChain"][number],
+  index: number
+) {
+  if (normalizeRole(person.role_level) !== "president") {
+    return true;
+  }
+
+  return index === 0;
+}
+
 export default function CounselingDeliveryClient({ draftId, draftData }: Props) {
   const router = useRouter();
 
@@ -82,6 +101,19 @@ export default function CounselingDeliveryClient({ draftId, draftData }: Props) 
     draftData.incidentDetails;
 
   const recipientEmails = useMemo(() => {
+    const supervisorChain = draftData.supervisorChain || [];
+    const immediateSupervisor = supervisorChain[0] || null;
+    const directPresidentEmail =
+      normalizeRole(immediateSupervisor?.role_level) === "president"
+        ? normalizeEmail(immediateSupervisor?.email)
+        : "";
+    const presidentEmails = new Set(
+      supervisorChain
+        .filter((person) => normalizeRole(person.role_level) === "president")
+        .map((person) => normalizeEmail(person.email))
+        .filter(Boolean)
+    );
+
     return Array.from(
       new Set(
         [
@@ -89,11 +121,19 @@ export default function CounselingDeliveryClient({ draftId, draftData }: Props) 
           draftData.immediateSupervisorEmail,
           draftData.avpEmail,
           draftData.vpEmail,
-          ...draftData.supervisorChain.map((person) => person.email),
+          ...supervisorChain
+            .filter(shouldIncludeChainRecipient)
+            .map((person) => person.email),
           draftData.hrEmail,
         ].filter(Boolean)
       )
-    );
+    ).filter((email) => {
+      const normalizedEmail = normalizeEmail(email);
+
+      if (!presidentEmails.has(normalizedEmail)) return true;
+
+      return normalizedEmail === directPresidentEmail;
+    });
   }, [draftData]);
 
   function openSignature(type: SignatureType) {

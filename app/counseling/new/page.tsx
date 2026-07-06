@@ -106,6 +106,14 @@ function isVp(person: ChainPerson) {
   return roleLevel === "vp" || title.includes("vice president");
 }
 
+function shouldIncludeChainRecipient(person: ChainPerson, index: number) {
+  if (normalizeText(person.role_level) !== "president") {
+    return true;
+  }
+
+  return index === 0;
+}
+
 export default function NewCounselingPage() {
   const router = useRouter();
   const supabase = createClient();
@@ -174,14 +182,6 @@ export default function NewCounselingPage() {
 
     return chainAboveImmediateSupervisor.find(isVp) || null;
   }, [chainAboveImmediateSupervisor]);
-
-  const president = useMemo(() => {
-    return (
-      selectedEmployee?.supervisor_chain?.find(
-        (person) => normalizeText(person.role_level) === "president"
-      ) || null
-    );
-  }, [selectedEmployee]);
 
   const canGenerate = useMemo(() => {
     return Boolean(selectedEmployee && incidentDetails.trim());
@@ -333,20 +333,14 @@ export default function NewCounselingPage() {
   const recipientPreview = useMemo(() => {
     if (!selectedEmployee) return [];
 
-    if (selectedEmployee.role_level === "vp") {
-      return [selectedEmployee.email, hrEmail, president?.email || ""].filter(
-        Boolean
-      );
-    }
-
     const chainEmails = (selectedEmployee.supervisor_chain || [])
-      .filter((person) => person.role_level !== "president")
+      .filter(shouldIncludeChainRecipient)
       .map((person) => person.email);
 
     return Array.from(
       new Set([selectedEmployee.email, ...chainEmails, hrEmail].filter(Boolean))
     );
-  }, [selectedEmployee, hrEmail, president]);
+  }, [selectedEmployee, hrEmail]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
