@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 
 type Employee = {
   id: string;
@@ -37,9 +36,7 @@ const ROLE_OPTIONS = [
 export default function EmployeeManagementClient({
   initialEmployees,
 }: Props) {
-  const supabase = createClient();
-
-  const [employees] = useState(initialEmployees);
+  const [employees, setEmployees] = useState(initialEmployees);
   const [search, setSearch] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
@@ -169,28 +166,65 @@ export default function EmployeeManagementClient({
       is_active: form.is_active,
     };
 
-    if (editingEmployee) {
-      const { error } = await supabase
-        .from("anc_employees")
-        .update(payload)
-        .eq("id", editingEmployee.id);
+    try {
+      const response = await fetch("/api/employees", {
+        method: editingEmployee ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: editingEmployee?.id,
+          employee: payload,
+        }),
+      });
 
-      if (error) {
-        alert(error.message);
+      const result = (await response.json().catch(() => ({
+        ok: false,
+        error: "Employee could not be saved.",
+      }))) as {
+        ok: boolean;
+        error?: string;
+        employee?: Employee;
+      };
+
+      if (!response.ok || !result.ok) {
+        alert(result.error || "Employee could not be saved.");
         setSaving(false);
         return;
       }
-    } else {
-      const { error } = await supabase.from("anc_employees").insert(payload);
 
-      if (error) {
-        alert(error.message);
+      if (!result.employee) {
+        alert("Employee could not be saved.");
         setSaving(false);
         return;
       }
+
+      const savedEmployee = result.employee;
+
+      setEmployees((currentEmployees) => {
+        if (editingEmployee) {
+          return currentEmployees
+            .map((employee) =>
+              employee.id === savedEmployee.id ? savedEmployee : employee
+            )
+            .sort((a, b) => a.full_name.localeCompare(b.full_name));
+        }
+
+        return [...currentEmployees, savedEmployee].sort((a, b) =>
+          a.full_name.localeCompare(b.full_name)
+        );
+      });
+
+      closeDrawer();
+    } catch (error) {
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Employee could not be saved."
+      );
+    } finally {
+      setSaving(false);
     }
-
-    window.location.reload();
   }
 
   return (
