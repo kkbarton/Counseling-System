@@ -7,6 +7,7 @@ function hasPasswordResetToken(url: URL) {
 
   return (
     url.searchParams.has("code") ||
+    url.searchParams.has("token_hash") ||
     url.searchParams.get("type") === "recovery" ||
     url.searchParams.get("next") === "/reset-password" ||
     hashParams.get("type") === "recovery" ||

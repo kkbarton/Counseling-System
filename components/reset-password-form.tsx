@@ -16,21 +16,46 @@ export default function ResetPasswordForm() {
     async function prepareRecoverySession() {
       const url = new URL(window.location.href);
       const code = url.searchParams.get("code");
+      const tokenHash = url.searchParams.get("token_hash");
+      const type = url.searchParams.get("type");
       const hashParams = new URLSearchParams(url.hash.replace(/^#/, ""));
       const accessToken = hashParams.get("access_token");
       const refreshToken = hashParams.get("refresh_token");
+      const hashError =
+        hashParams.get("error_description") || hashParams.get("error");
+
+      if (hashError) {
+        setMessage(hashError.replaceAll("+", " "));
+        setReady(false);
+        return;
+      }
+
+      let recoveryError = "";
 
       if (code) {
         const { error } = await supabase.auth.exchangeCodeForSession(code);
 
         if (error) {
-          setMessage("This password reset link is invalid or has expired.");
-          setReady(false);
-          return;
+          recoveryError = error.message;
+        } else {
+          url.searchParams.delete("code");
+          window.history.replaceState({}, "", url.toString());
         }
+      }
 
-        url.searchParams.delete("code");
-        window.history.replaceState({}, "", url.toString());
+      if (tokenHash && type === "recovery") {
+        const { error } = await supabase.auth.verifyOtp({
+          type: "recovery",
+          token_hash: tokenHash,
+        });
+
+        if (error) {
+          recoveryError = error.message;
+        } else {
+          url.searchParams.delete("token_hash");
+          url.searchParams.delete("type");
+          window.history.replaceState({}, "", url.toString());
+        }
       }
 
       if (accessToken && refreshToken) {
@@ -40,16 +65,14 @@ export default function ResetPasswordForm() {
         });
 
         if (error) {
-          setMessage("This password reset link is invalid or has expired.");
-          setReady(false);
-          return;
+          recoveryError = error.message;
+        } else {
+          window.history.replaceState(
+            {},
+            "",
+            `${url.pathname}${url.search}`
+          );
         }
-
-        window.history.replaceState(
-          {},
-          "",
-          `${url.pathname}${url.search}`
-        );
       }
 
       const {
@@ -57,15 +80,33 @@ export default function ResetPasswordForm() {
       } = await supabase.auth.getSession();
 
       if (!session) {
-        setMessage("Open the password reset link from your work email again.");
+        setMessage(
+          recoveryError
+            ? `This password reset link is invalid or expired: ${recoveryError}`
+            : "Open the password reset link from your work email again."
+        );
         setReady(false);
         return;
       }
 
+      setMessage("");
       setReady(true);
     }
 
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") && session) {
+        setMessage("");
+        setReady(true);
+      }
+    });
+
     prepareRecoverySession();
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, [supabase]);
 
   async function handleSubmit(e: React.FormEvent) {
