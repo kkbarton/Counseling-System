@@ -388,7 +388,7 @@ export default function NewCounselingPage() {
               disabled={saving}
             >
               <Send className="mr-2 h-4 w-4" />
-              Deliver Counseling
+              Generate Counseling
             </Button>
           </div>
         </div>
