@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
 
 type Mode = "login" | "signup" | "forgot";
 
@@ -77,7 +78,8 @@ export default function LoginForm() {
       if (error) {
         setMessage(error.message);
       } else {
-        window.location.href = "/counseling";
+        const next = new URLSearchParams(window.location.search).get("next");
+        window.location.href = safeNextPath(next);
       }
     }
 

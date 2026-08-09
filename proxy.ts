@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({
@@ -35,14 +36,19 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const protectedPaths = ["/counseling"];
+  const protectedPaths = ["/counseling", "/leave"];
 
   const isProtected = protectedPaths.some((path) =>
     request.nextUrl.pathname.startsWith(path)
   );
 
   if (isProtected && !user) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set(
+      "next",
+      safeNextPath(`${request.nextUrl.pathname}${request.nextUrl.search}`)
+    );
+    return NextResponse.redirect(loginUrl);
   }
 
   return response;
