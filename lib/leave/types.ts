@@ -87,6 +87,10 @@ export function actionLabel(action: string) {
 
 export function formatDate(value: string | null) {
   if (!value) return "—";
-  const date = value.length === 10 ? new Date(`${value}T00:00:00`) : new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = new Date(isDateOnly ? `${value}T00:00:00Z` : value);
+  // Calendar dates stay fixed; review timestamps follow Central Time, including DST.
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-US", {
+    timeZone: isDateOnly ? "UTC" : "America/Chicago",
+  });
 }
